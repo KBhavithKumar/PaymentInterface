@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Pay India - Web Integration</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin-top: 50px;
+        }
+        .gpay-button {
+            background-color: #000;
+            color: #fff;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .gpay-button:hover {
+            background-color: #333;
+        }
+    </style>
+</head>
+<body>
+    <h2>Checkout</h2>
+    <p>Total Amount: <strong>₹10.00</strong></p>
+    
+    <!-- Custom Payment Button -->
+    <button class="gpay-button" id="buyButton" onclick="onBuyClicked()">Pay with Google Pay</button>
+
+    <script>
+        // Setup the payment details
+        const paymentAmount = '10.00'; 
+        // Note: Every transaction must have a unique reference ID. 
+        // In a real app, generate this from your backend database.
+        const transactionId = 'TRX' + Math.floor(Math.random() * 1000000000); 
+
+        function onBuyClicked() {
+            // Check if the browser supports the Payment Request API
+            if (!window.PaymentRequest) {
+                alert('Web payments are not supported in this browser. Please use Google Chrome on an Android device.');
+                return;
+            }
+
+            // 1. Define Google Pay India (Tez) as the supported payment instrument
+            const supportedInstruments = [{
+                supportedMethods: ['https://tez.google.com/pay'],
+                data: {
+                    pa: 'your-merchant-vpa@bank',   // REQUIRED: Replace with your approved Merchant UPI ID (VPA)
+                    pn: 'Your Business Name',       // REQUIRED: Replace with your registered Merchant Name
+                    tr: transactionId,              // REQUIRED: Unique Transaction Reference ID
+                    url: 'https://yourwebsite.com', // OPTIONAL: Reference URL for the transaction
+                    mc: '0000',                     // REQUIRED: 4-digit Merchant Category Code (provided by your bank)
+                    tn: 'Payment for Order 123'     // OPTIONAL: Transaction Note/Description shown to the user
+                }
+            }];
+
+            // 2. Define the payment details
+            const details = {
+                total: {
+                    label: 'Total Amount',
+                    amount: {
+                        currency: 'INR',
+                        value: paymentAmount,
+                    },
+                },
+                displayItems: [{
+                    label: 'Order 123',
+                    amount: {
+                        currency: 'INR',
+                        value: paymentAmount,
+                    },
+                }],
+            };
+
+            let request = null;
+
+            try {
+                // Initialize the PaymentRequest object
+                request = new PaymentRequest(supportedInstruments, details);
+            } catch (e) {
+                console.error('Payment Request Initialization Error: ' + e.message);
+                return;
+            }
+
+            // 3. Check if Google Pay is available and ready to pay
+            request.canMakePayment().then((canMakePayment) => {
+                if (canMakePayment) {
+                    showPaymentUI(request);
+                } else {
+                    alert('Google Pay is not ready or not installed on this device.');
+                }
+            }).catch((err) => {
+                console.error('Error calling canMakePayment: ' + err);
+            });
+        }
+
+        function showPaymentUI(request) {
+            // Add a timeout fallback to prevent the UI from freezing indefinitely (e.g., 5 minutes)
+            let paymentTimeout = window.setTimeout(function () {
+                window.clearTimeout(paymentTimeout);
+                request.abort().then(function () {
+                    console.log('Payment timed out.');
+                }).catch(function () {
+                    console.log('Unable to abort, user is currently processing the payment.');
+                });
+            }, 5 * 60 * 1000); 
+
+            // 4. Show the Google Pay UI
+            request.show().then(function (paymentResponse) {
+                window.clearTimeout(paymentTimeout);
+                processResponse(paymentResponse);
+            }).catch(function (err) {
+                console.error('Payment cancelled or failed:', err);
+            });
+        }
+
+        function processResponse(paymentResponse) {
+            // Get the UPI transaction response details from the Google Pay app
+            const responseDetails = paymentResponse.details;
+            console.log('Raw Payment Response:', responseDetails);
+
+            /*
+              CRITICAL SECURITY STEP:
+              Do NOT trust this client-side success response to fulfill orders.
+              You must pass this transactionId to your backend, and your backend 
+              must call your Bank/Payment Gateway's Status API to verify that 
+              the money was actually credited to your account.
+            */
+
+            // Example of sending the response to your server
+            fetch('/api/verify-payment', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    transactionId: transactionId,
+                    upiResponse: responseDetails
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'SUCCESS') {
+                    // Tell the browser the payment was fully successful
+                    paymentResponse.complete('success');
+                    alert('Payment Successful!');
+                } else {
+                    // Tell the browser the payment failed at verification
+                    paymentResponse.complete('fail');
+                    alert('Payment Verification Failed!');
+                }
+            })
+            .catch(err => {
+                console.error('Server verification error', err);
+                paymentResponse.complete('fail');
+                alert('Server Error: Could not verify payment.');
+            });
+        }
+    </script>
+</body>
+</html>
