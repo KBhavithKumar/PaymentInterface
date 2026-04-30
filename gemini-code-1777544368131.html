@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Pay Web - Frontend Only</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            padding-top: 50px;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        .gpay-button {
+            background-color: #000;
+            color: #fff;
+            padding: 14px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+            transition: background 0.3s;
+        }
+        .gpay-button:hover { background-color: #333; }
+        
+        /* Receipt Styles */
+        #receipt-section { display: none; text-align: left; }
+        .receipt-header { text-align: center; margin-bottom: 20px; }
+        .status-success { color: #28a745; }
+        .status-failed { color: #dc3545; }
+        .receipt-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px dashed #ccc;
+            font-size: 14px;
+        }
+        .receipt-row:last-child { border-bottom: none; }
+        .receipt-label { color: #666; }
+        .receipt-value { font-weight: bold; }
+        .btn-restart {
+            background: #e0e0e0;
+            color: #333;
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            width: 100%;
+            margin-top: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- CHECKOUT VIEW -->
+    <div class="container" id="checkout-section">
+        <h2>Order Summary</h2>
+        <p style="font-size: 24px; font-weight: bold; margin: 10px 0;">₹10.00</p>
+        <p style="color: #666;">Payment for KB Fashions</p>
+        
+        <button class="gpay-button" id="buyButton" onclick="onBuyClicked()">Pay with Google Pay</button>
+        <p id="loading-text" style="display: none; color: #0066cc; margin-top: 15px;">Processing app response...</p>
+    </div>
+
+    <!-- RECEIPT VIEW (Hidden by default) -->
+    <div class="container" id="receipt-section">
+        <div class="receipt-header">
+            <h2 id="receipt-title">Transaction Status</h2>
+            <p id="receipt-message"></p>
+        </div>
+        
+        <div class="receipt-row">
+            <span class="receipt-label">Amount:</span>
+            <span class="receipt-value" id="rec-amount"></span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Transaction ID:</span>
+            <span class="receipt-value" id="rec-trx" style="font-family: monospace;"></span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Date & Time:</span>
+            <span class="receipt-value" id="rec-date"></span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Payment Method:</span>
+            <span class="receipt-value" id="rec-method"></span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Merchant:</span>
+            <span class="receipt-value" id="rec-merchant"></span>
+        </div>
+
+        <button class="btn-restart" onclick="location.reload()">Start New Transaction</button>
+    </div>
+
+    <script>
+        const paymentAmount = '10.00'; 
+        // Generate Unique ID on the frontend
+        const transactionId = 'TRX' + Date.now() + Math.floor(Math.random() * 1000); 
+
+        function onBuyClicked() {
+            if (!window.PaymentRequest) {
+                alert('Web payments are not supported. Please use Chrome on an Android device.');
+                return;
+            }
+
+            const supportedInstruments = [{
+                supportedMethods: ['https://tez.google.com/pay'],
+                data: {
+                    pa: 'your-merchant-vpa@bank', // REQUIRED: Replace with your VPA
+                    pn: 'KB Fashions',            // REQUIRED: Replace with your business name
+                    tr: transactionId,
+                    url: 'https://yourwebsite.com',
+                    mc: '0000',                   // REQUIRED: Replace with your MCC
+                    tn: 'Payment for KB Fashions'
+                }
+            }];
+
+            const details = {
+                total: {
+                    label: 'Total Amount',
+                    amount: { currency: 'INR', value: paymentAmount },
+                }
+            };
+
+            let request = null;
+            try {
+                request = new PaymentRequest(supportedInstruments, details);
+            } catch (e) {
+                console.error('Payment Request Error: ' + e.message);
+                return;
+            }
+
+            request.canMakePayment().then((canMakePayment) => {
+                if (canMakePayment) {
+                    showPaymentUI(request);
+                } else {
+                    alert('Google Pay is not available on this device.');
+                }
+            });
+        }
+
+        function showPaymentUI(request) {
+            let paymentTimeout = window.setTimeout(function () {
+                window.clearTimeout(paymentTimeout);
+                request.abort().catch(() => {});
+            }, 5 * 60 * 1000); 
+
+            request.show().then(function (paymentResponse) {
+                window.clearTimeout(paymentTimeout);
+                
+                // If it reaches here, the UPI app returned a response to the browser.
+                processFrontendOnlyResponse(paymentResponse);
+
+            }).catch(function (err) {
+                console.error('Payment cancelled or failed:', err);
+                
+                // Show failed receipt if user cancelled
+                displayReceipt({
+                    status: 'FAILED',
+                    message: 'Payment was cancelled or failed.',
+                    transactionId: transactionId,
+                    amount: '₹' + paymentAmount,
+                    method: 'N/A'
+                });
+            });
+        }
+
+        function processFrontendOnlyResponse(paymentResponse) {
+            // Hide button and show quick loading text
+            document.getElementById('buyButton').style.display = 'none';
+            document.getElementById('loading-text').style.display = 'block';
+
+            // IMPORTANT: In a real app, you would send paymentResponse.details to a server here.
+            // Since we are frontend-only, we immediately assume the payment was successful 
+            // once the app returns control to the browser.
+            
+            setTimeout(() => {
+                // 1. Tell the browser to close the payment sheet with a success animation
+                paymentResponse.complete('success');
+
+                // 2. Build the successful receipt data locally
+                const receiptData = {
+                    status: 'SUCCESS',
+                    message: 'Payment processed via app.',
+                    transactionId: transactionId,
+                    amount: '₹' + paymentAmount,
+                    method: 'Google Pay (UPI)'
+                };
+
+                // 3. Show the receipt UI
+                displayReceipt(receiptData);
+            }, 800); // Tiny artificial delay so it feels like it's processing
+        }
+
+        // Function to build and show the receipt UI
+        function displayReceipt(data) {
+            const checkoutSection = document.getElementById('checkout-section');
+            const receiptSection = document.getElementById('receipt-section');
+            
+            // Hide checkout, show receipt
+            checkoutSection.style.display = 'none';
+            receiptSection.style.display = 'block';
+
+            const titleEl = document.getElementById('receipt-title');
+            const msgEl = document.getElementById('receipt-message');
+            
+            // Handle Success vs Failure UI styling
+            if (data.status === 'SUCCESS') {
+                titleEl.innerText = "Payment Successful";
+                titleEl.className = "status-success";
+            } else {
+                titleEl.innerText = "Payment Failed";
+                titleEl.className = "status-failed";
+            }
+
+            // Populate data into the DOM
+            msgEl.innerText = data.message;
+            document.getElementById('rec-amount').innerText = data.amount;
+            document.getElementById('rec-trx').innerText = data.transactionId;
+            document.getElementById('rec-date').innerText = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+            document.getElementById('rec-method').innerText = data.method;
+            document.getElementById('rec-merchant').innerText = 'KB Fashions';
+        }
+    </script>
+</body>
+</html>
