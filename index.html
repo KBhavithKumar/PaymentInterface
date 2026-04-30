@@ -53,12 +53,12 @@
             const supportedInstruments = [{
                 supportedMethods: ['https://tez.google.com/pay'],
                 data: {
-                    pa: 'your-merchant-vpa@bank',   // REQUIRED: Replace with your approved Merchant UPI ID (VPA)
-                    pn: 'Your Business Name',       // REQUIRED: Replace with your registered Merchant Name
+                    pa: 'kbfashions.ibz@icici',   // REQUIRED: Replace with your approved Merchant UPI ID (VPA)
+                    pn: 'KB FASHIONS - ONLINE SHOPPING PLATFORM',       // REQUIRED: Replace with your registered Merchant Name
                     tr: transactionId,              // REQUIRED: Unique Transaction Reference ID
-                    url: 'https://yourwebsite.com', // OPTIONAL: Reference URL for the transaction
-                    mc: '0000',                     // REQUIRED: 4-digit Merchant Category Code (provided by your bank)
-                    tn: 'Payment for Order 123'     // OPTIONAL: Transaction Note/Description shown to the user
+                    url: 'https://kbhavithkumar.github.io/PaymentInterface/', // OPTIONAL: Reference URL for the transaction
+                    mc: '5699',                     // REQUIRED: 4-digit Merchant Category Code (provided by your bank)
+                    tn: 'Payment for Order - '+transactionId    // OPTIONAL: Transaction Note/Description shown to the user
                 }
             }];
 
